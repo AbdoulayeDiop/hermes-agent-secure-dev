@@ -13,7 +13,7 @@ The goal: Hermes can work on code alone, and stay safe. Often nobody checks each
 The core idea: **run every command in a Docker container that sees only the working directory.** For the agent, nothing else exists: not your home folder, not your other projects, not your credentials.
 
 > Community guide, not affiliated with Nous Research.
-> Written from the [Hermes Agent documentation](https://hermesagent.com/docs) (v1.0.0, December 2026).
+> Written from the [Hermes Agent documentation](https://hermesagent.com/docs) (December 11, 2026).
 
 ## Contents
 
@@ -64,11 +64,11 @@ These protections matter most when nobody watches: long autonomous tasks and `--
 
 Use this configuration for every project. It runs the agent's commands and file tools in a Docker container that sees only the project, with no variables from your machine.
 
-Hermes reads its settings from `config.yaml`. For the default profile, this file is `~/.hermes/config.yaml` ([docs](https://hermesagent.com/docs/user-guide/configuration#directory-structure)). Each profile has its own `config.yaml` ([docs](https://hermesagent.com/docs/user-guide/profiles#configuring-profiles)). Run `hermes config edit` to open it in your text editor ([docs](https://hermesagent.com/docs/user-guide/configuration#managing-configuration)).
+Hermes reads its settings from `config.yaml`. For the default profile, this file is `~/.hermes/config.yaml` ([docs](https://hermesagent.com/docs/user-guide/configuration#directory-structure)). Each profile has its own `config.yaml`. Run `hermes config edit` to open it in your text editor.
 
-Merge [`config/baseline.yaml`](config/baseline.yaml) into this file. The settings then apply to every session of your default profile. A profile you create later with `--clone` gets a copy of them ([docs](https://hermesagent.com/docs/user-guide/profiles#clone-config-only---clone)).
+Merge [`config/baseline.yaml`](config/baseline.yaml) into this file. The settings then apply to every session of your default profile.
 
-The files in this repo are not complete configs. If your file already has a section such as `terminal:`, add the keys to that section. Do not add a second `terminal:` key: it silently replaces the first one ([docs](https://hermesagent.com/docs/user-guide/configuration#docker-volume-mounts)).
+The files in this repo are not complete configs. If your file already has a section such as `terminal:`, add the keys to that section. Do not add a second `terminal:` key, it would silently replace the first one ([docs](https://hermesagent.com/docs/user-guide/configuration#docker-volume-mounts)).
 
 ```yaml
 # Baseline for every project.
@@ -97,9 +97,7 @@ terminal:
 approvals:
   # Inside the Docker container, Hermes skips dangerous-command prompts.
   # Only the `deny` list below still applies.
-  # `manual` matters if a profile ever runs commands on a host (local or ssh backend).
-  mode: manual
-  timeout: 300              # An unanswered prompt is denied.
+  #
   # Blocked even under --yolo. These commands destroy uncommitted work or
   # rewrite shared history. Run them yourself when you need them.
   deny:
@@ -110,7 +108,7 @@ approvals:
     - 'git reset --hard*'
     - 'git clean -*f*'
     - 'git checkout -- *'
-    - 'git branch -D *'
+    - 'git branch -D *'     # Matching ignores case: also blocks `git branch -d`.
 
 security:
   redact_secrets: true      # Default. Stated here so nobody turns it off by accident.
@@ -180,12 +178,11 @@ set -a; . ~/.config/my-project/.env; set +a
 npm start
 ```
 
-Or point the app at the file. For example, use `load_dotenv(os.environ["MY_PROJECT_ENV_FILE"])` in Python, or `env_file: ${HOME}/.config/my-project/.env` in Docker Compose.
+Or point the app at the file.
 
 ### What changes in your workflow
 
-- **Some tools read `.env` from the project root automatically** (dotenv defaults, Vite, Next.js, Docker Compose…). They now find nothing there. Most of them use a variable that is already set in the environment first. So loading the secrets in your terminal works. Check this for your stack.
-- **Start Hermes from a clean terminal**, not from the terminal where you loaded the secrets. Hermes does not forward host variables into the container. But when a skill is loaded, Hermes forwards the variables that the skill declares, if they are set ([docs](https://hermesagent.com/docs/user-guide/security#environment-variable-passthrough)).
+**Some tools read `.env` from the project root automatically** (dotenv defaults, Vite, Next.js, Docker Compose…). They now find nothing there. Most of them use a variable that is already set in the environment first. So loading the secrets in your terminal works. Check this for your stack.
 
 ## Read-only data
 
@@ -207,7 +204,10 @@ terminal:
 ```
 
 - The agent finds the data at `/data/results`. Tell it so in the project's `AGENTS.md` or in your prompt.
-- To show the folder to one project only, put the mount in a [profile](https://hermesagent.com/docs/user-guide/profiles) that you use for that project: run `hermes profile create my-project --clone`, then `my-project chat`.
+- To show the folder to one project only, put the mount in a [profile](https://hermesagent.com/docs/user-guide/profiles) that you use for that project:
+  - run `hermes profile create my-project --clone` to create the profile from the default config
+  - merge the config into the profile config `~/.hermes/my-project/config.yaml` (run `my-project config edit` or `hermes -p my-project config edit` to open the file)
+  - run `hermes -p my-project`.
 - **Test it.** Ask the agent to run `touch /data/results/test`. It should fail with `Read-only file system`.
 
 ## To decide: actions on external systems
