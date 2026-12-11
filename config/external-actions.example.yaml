@@ -33,7 +33,7 @@ mcp_servers:
     args: ["-y", "@modelcontextprotocol/server-github"]
     env:
       GITHUB_PERSONAL_ACCESS_TOKEN: "${GITHUB_TOKEN}"
-    # Confirm: every call to this server's tools asks you first.
+    # Confirm: every call to this server's tools asks you first (not under --yolo).
     # Only MCP tools can ask. Shell commands in the container are allowed or denied.
     trust: untrusted
     tools:

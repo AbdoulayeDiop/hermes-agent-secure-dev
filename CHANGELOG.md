@@ -4,7 +4,7 @@
 
 First version, written from the Hermes Agent documentation (v1.0.0, December 2026).
 
-- Baseline: Docker terminal backend, only the working directory mounted, no host variables in the container, `deny` rules on git commands that destroy work or rewrite history, approval needed for memory saves.
+- Baseline: Docker terminal backend, only the working directory mounted, no host variables in the container, `deny` rules on git commands that destroy work or rewrite history.
 - Guidelines for real or critical secrets: keep them outside the project.
 - Read-only data: kept outside the project, mounted read-only.
 - Example of rules on actions on external systems.

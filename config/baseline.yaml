@@ -23,11 +23,10 @@ terminal:
 
 approvals:
   # Inside the Docker container, Hermes skips dangerous-command prompts.
-  # Only the hardline blocklist and the `deny` list below still apply.
+  # Only the `deny` list below still applies.
   # `manual` matters if a profile ever runs commands on a host (local or ssh backend).
   mode: manual
   timeout: 300              # An unanswered prompt is denied.
-  single_query_mode: deny   # `hermes chat -q`: nobody is there to approve, so block.
   # Blocked even under --yolo. These commands destroy uncommitted work or
   # rewrite shared history. Run them yourself when you need them.
   deny:
@@ -43,9 +42,3 @@ approvals:
 security:
   redact_secrets: true      # Default. Stated here so nobody turns it off by accident.
   allow_private_urls: false # Default. Web tools cannot reach your LAN or localhost.
-
-memory:
-  # Memory is shared by every project that uses this profile, and it goes into
-  # every future prompt. Review each save so that data from one project does not
-  # follow you into the others.
-  write_approval: true
