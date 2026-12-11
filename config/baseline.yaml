@@ -1,4 +1,4 @@
-# Baseline for every developer and every project.
+# Baseline for every project.
 # Merge these keys into ~/.hermes/config.yaml (`hermes config edit`).
 # If a section already exists in your file, merge the keys into it:
 # a second `terminal:` or `approvals:` key silently replaces the first one.
@@ -10,7 +10,7 @@ terminal:
   # Mount only the directory you start Hermes from, at /workspace.
   # Hermes refuses to mount your home folder or a Hermes home.
   docker_mount_cwd_to_workspace: true
-  # No other host folders. Add a folder only in a project profile.
+  # No other host folders. Add data folders read-only (see README).
   docker_volumes: []
   # No host environment variables inside the container.
   docker_forward_env: []

@@ -1,0 +1,10 @@
+# Read-only data. Merge into ~/.hermes/config.yaml, with your path.
+# Keep the data outside the project, and mount it read-only under /data.
+# Every project that uses this config sees the folder.
+
+terminal:
+  docker_volumes:
+    # host folder : folder in the container : read-only.
+    # `ro` is enforced by the kernel: no tool, script or `rm` in the
+    # container can change or delete these files.
+    - "/home/me/data/results:/data/results:ro"

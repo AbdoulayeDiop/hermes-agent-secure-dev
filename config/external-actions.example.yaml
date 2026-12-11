@@ -1,0 +1,41 @@
+# Example: the agent may push feature branches and open PRs.
+# Only you merge, release and deploy.
+# Merge into ~/.hermes/config.yaml.
+
+terminal:
+  # Allowed: the agent can only use the tokens that enter the container.
+  # Forward one GitHub token, scoped to push and open PRs.
+  # No deploy key and no registry token: the agent cannot deploy or publish.
+  docker_forward_env:
+    - GITHUB_TOKEN
+
+approvals:
+  # Forbidden: blocked without a prompt, even with the token and under --yolo.
+  # The first entries are the baseline ones: keep them in this list.
+  deny:
+    - 'git push --force*'
+    - 'git push -f*'
+    - 'git push * --force*'
+    - 'git push * -f*'
+    - 'git reset --hard*'
+    - 'git clean -*f*'
+    - 'git checkout -- *'
+    - 'git branch -D *'
+    - 'gh pr merge*'
+    - 'gh release *'
+    - 'npm publish*'
+    - 'kubectl apply *'
+    - 'terraform apply*'
+
+mcp_servers:
+  github:
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-github"]
+    env:
+      GITHUB_PERSONAL_ACCESS_TOKEN: "${GITHUB_TOKEN}"
+    # Confirm: every call to this server's tools asks you first.
+    # Only MCP tools can ask. Shell commands in the container are allowed or denied.
+    trust: untrusted
+    tools:
+      # Forbidden: the agent never sees these tools.
+      exclude: [merge_pull_request, delete_file]

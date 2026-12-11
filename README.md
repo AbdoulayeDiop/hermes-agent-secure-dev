@@ -5,7 +5,7 @@ This repo helps you work safely with [Hermes Agent](https://github.com/NousResea
 - best practices,
 - a baseline `config.yaml`,
 - guidelines for real or critical secrets,
-- extra rules for read-only data and team actions,
+- extra rules for read-only data and external actions,
 - an explanation of what each part does.
 
 The goal is to let Hermes work on code on its own, safely. Long tasks, subagents, one-shot `hermes chat -q` runs and `--yolo` sessions all run with nobody reviewing each action. Its approval system can be bypassed by YOLO, and it does not know which data on your computer is sensitive. These settings set hard limits that still apply in all these cases.
@@ -20,9 +20,8 @@ The core idea: **run every command in a Docker container that sees only the work
 | File | Description |
 | --- | --- |
 | [`config/baseline.yaml`](config/baseline.yaml) | Base config that runs commands in a Docker container seeing only the working directory. |
-| [`config/profile-read-only-data.yaml`](config/profile-read-only-data.yaml) | Additional config that mounts a project's data folder read-only. |
-| [`config/team-actions.example.yaml`](config/team-actions.example.yaml) | Example of additional config that limits which external actions (push, merge, release, deploy) the agent can do. |
-| [`config/managed.example.yaml`](config/managed.example.yaml) | Example of administrator config that pins rules users cannot change. |
+| [`config/read-only-data.yaml`](config/read-only-data.yaml) | Additional config that mounts a data folder read-only. |
+| [`config/external-actions.example.yaml`](config/external-actions.example.yaml) | Example of additional config that limits which external actions (push, merge, release, deploy) the agent can do. |
 
 ## Why it matters
 
@@ -34,7 +33,7 @@ Hermes reads files, runs shell commands, browses the web and remembers what it l
 | **Access to private data** | The agent reads personal files, other projects, customer data or database dumps that the task does not need. | Only the working directory is mounted. Other folders are added per project, read-only if possible. |
 | **Data leaking between projects** | The agent saves a customer name from project A to its memory. The memory goes into every prompt, also in project B. | Memory saves need approval. |
 | **Data loss** | `rm -rf`, `git reset --hard`, `git push --force`, a dropped table, files overwritten by a bad edit. | Writes are limited to the project. Commit before each session: Hermes checkpoints do not work in a container. `deny` rules for commands that destroy uncommitted work. |
-| **Unintended actions** | The agent pushes code, deploys or merges PRs. | Each team decides which credentials enter the container and which commands are denied. See [Team actions](#to-decide-per-team-actions-on-external-systems). |
+| **Unintended actions** | The agent pushes code, deploys or merges PRs. | You decide which credentials enter the container and which commands are denied. See [External actions](#to-decide-actions-on-external-systems). |
 | **Prompt injection** | A malicious README, dependency, issue or web page tells the agent to read data and send it somewhere, or to delete files. | All of the above. Real secrets stay outside the project, where injected instructions cannot reach them. |
 
 These protections matter most when nobody watches: long autonomous tasks, `hermes chat -q` scripts, `--yolo`.
@@ -56,7 +55,7 @@ These protections matter most when nobody watches: long autonomous tasks, `herme
 ### Actions
 
 1. **Commit before each session.** With a container backend, Hermes takes no checkpoints and `/rollback` cannot restore files ([docs](https://hermesagent.com/docs/user-guide/checkpoints-and-rollback#container-backends)). Git is your undo.
-2. **Decide as a team which external actions the agent may do** (push, PRs, releases, deploys), and which credentials it gets for them.
+2. **Decide which external actions the agent may do** (push, PRs, releases, deploys), and which credentials it gets for them.
 
 ### Trust
 
@@ -71,7 +70,7 @@ Merge [`config/baseline.yaml`](config/baseline.yaml) into `~/.hermes/config.yaml
 The files in this repo are not complete configs. If a section such as `terminal:` already exists in your file, add the keys to it. A second `terminal:` key silently replaces the first one ([docs](https://hermesagent.com/docs/user-guide/configuration#docker-volume-mounts)).
 
 ```yaml
-# Baseline for every developer and every project.
+# Baseline for every project.
 # Merge these keys into ~/.hermes/config.yaml (`hermes config edit`).
 # If a section already exists in your file, merge the keys into it:
 # a second `terminal:` or `approvals:` key silently replaces the first one.
@@ -83,7 +82,7 @@ terminal:
   # Mount only the directory you start Hermes from, at /workspace.
   # Hermes refuses to mount your home folder or a Hermes home.
   docker_mount_cwd_to_workspace: true
-  # No other host folders. Add a folder only in a project profile.
+  # No other host folders. Add data folders read-only (see README).
   docker_volumes: []
   # No host environment variables inside the container.
   docker_forward_env: []
@@ -141,7 +140,7 @@ So the container is the boundary for everything the agent *does* with files and 
 
 - **`backend: docker`**: every command runs in a container with all Linux capabilities dropped (a minimal set added back), `no-new-privileges`, a process limit and size-limited `/tmp` ([docs](https://hermesagent.com/docs/user-guide/security#container-isolation)).
 - **`docker_mount_cwd_to_workspace: true`**: the directory you start Hermes from is mounted, writable, at `/workspace`. Hermes refuses your home folder, a Hermes home, or a folder that contains one. Then nothing is mounted and the container keeps its own `/workspace` ([docs](https://hermesagent.com/docs/user-guide/configuration#optional-mount-the-launch-directory-into-workspace)).
-- **`docker_volumes: []`**: no other host folder. Add folders only in a project profile, read-only when possible.
+- **`docker_volumes: []`**: no other host folder. Add data folders read-only (see [Read-only data](#read-only-data)).
 - **`docker_forward_env: []`, `env_passthrough: []`**: no host environment variable enters the container ([docs](https://hermesagent.com/docs/user-guide/security#environment-variable-passthrough)). Your LLM key stays on the host side.
 - **`docker_network: true`**: the container can reach the network, so it can install packages. Set it to `false` (`--network=none`) to stop code in the container from sending data anywhere. Package installs then fail too.
 
@@ -194,94 +193,52 @@ Or point the app at the file. For example, `load_dotenv(os.environ["ACME_ENV_FIL
 ### What changes in your workflow
 
 - **Tools that read `.env` from the project root automatically** (dotenv defaults, Vite, Next.js, Docker Compose…) find nothing there. Most of them let variables that are already set in the environment win, so loading them in your terminal works. Check this for your stack.
-- **Start Hermes from a clean terminal**, not from the one where you loaded the secrets. Hermes does not forward host variables into the container, but a loaded skill forwards the variables it declares if they are set (see the next point).
-- **Keep Hermes's own `.env` minimal.** Each Hermes profile has a `.env` file (`~/.hermes/.env` for the default profile) where Hermes stores the API keys and tokens it uses: your LLM provider key, a GitHub token, and so on. The Hermes process reads it on your machine, and the container does not see it. But when the agent loads a skill, the variables the skill declares are forwarded into the container if they are set there, and its credential files are mounted read-only ([docs](https://hermesagent.com/docs/user-guide/security#environment-variable-passthrough)). So keep only the LLM provider key and the tokens the agent may really use. Never put the project's real secrets in it.
-- **MCP servers run on your machine** with your file access, so they can read the secrets wherever you put them. Install only servers you trust.
-- **The agent's work stays the same.** It writes code, edits `.env.example`, and runs the tests that need no secrets. You run the tests that need real secrets in your own terminal.
-- **New team members** need to know where the real file goes. Write it at the top of `.env.example`.
-- **Old habits.** Someone may create a `.env` in the project anyway. Hermes's file tools refuse to read `.env`, `.env.local`, `.env.production` and `.envrc` by name, but `cat .env` in the terminal would work. Before a session, `find . -name '.env*' ! -name '.env.example' -not -path '*/node_modules/*'` should print nothing.
-- **Git history.** A secret that was ever committed is still in `.git`, which is mounted. Rotate it.
-- The same rule applies to keys and certificates (`*.pem`, `*.key`), kubeconfigs and service-account files.
+- **Start Hermes from a clean terminal**, not from the one where you loaded the secrets. Hermes does not forward host variables into the container, but a loaded skill forwards the variables it declares if they are set.
 
 ## Read-only data
 
-Use this for non-sensitive data that the agent needs to read but must not change or delete, such as experiment results. The agent can still read everything in the folder. So do not use this for secrets or private data.
+Use this for non-sensitive data that the agent needs to read but must not change or delete, such as experiment results.
 
-A `:ro` mount needs absolute paths, and Hermes has no per-project config file. So this goes in a profile made for one project. A profile is a separate Hermes home with its own `config.yaml`, `.env`, memory, sessions and skills ([docs](https://hermesagent.com/docs/user-guide/profiles)):
-
-```bash
-# Create the profile from your current one (copies config.yaml, .env, SOUL.md, skills and memory)
-hermes profile create my-project --clone
-
-# Merge the read-only rules into it
-hermes -p my-project config edit
-
-# Work on the project with it
-my-project chat        # or: hermes -p my-project chat
-```
-
-Merge [`config/profile-read-only-data.yaml`](config/profile-read-only-data.yaml) into `~/.hermes/profiles/my-project/config.yaml`, with your paths:
+Keep the data outside the project, and merge [`config/read-only-data.yaml`](config/read-only-data.yaml) into `~/.hermes/config.yaml`, with your path:
 
 ```yaml
-# Profile for ONE project whose data the agent may read but must not change.
-# Create it with `hermes profile create <project> --clone`, then merge these keys
-# into ~/.hermes/profiles/<project>/config.yaml. Replace the paths with yours.
+# Read-only data. Merge into ~/.hermes/config.yaml, with your path.
+# Keep the data outside the project, and mount it read-only under /data.
+# Every project that uses this config sees the folder.
 
 terminal:
-  backend: docker
-  # The project is mounted explicitly below, so this profile sees this one
-  # project, whatever folder you start it from.
-  docker_mount_cwd_to_workspace: false
-  cwd: /workspace
   docker_volumes:
-    - "/home/me/code/my-project:/workspace"
-    # The data folder, mounted again over itself, read-only.
-    - "/home/me/code/my-project/data:/workspace/data:ro"
-    # Data outside the project:
-    # - "/srv/reference:/data/reference:ro"
-  container_persistent: false
+    # host folder : folder in the container : read-only.
+    # `ro` is enforced by the kernel: no tool, script or `rm` in the
+    # container can change or delete these files.
+    - "/home/me/data/results:/data/results:ro"
 ```
 
-1. **The project is mounted explicitly**, and `docker_mount_cwd_to_workspace: false`. So this profile sees this one project, whatever folder you start it from.
-2. **The data folder is mounted again over itself with `:ro`.** This is enforced by the kernel: no tool, script or `rm` in the container can write there.
-3. **Data outside the project** gets its own read-only mount, for example at `/data/reference`. Do not put such a mount in the baseline: every project would see it.
-4. **Test it.** Ask the agent to run `touch data/test` and to edit a file in `data/`. Both should fail with `Read-only file system`.
+- The agent finds the data at `/data/results`. Say so in the project's `AGENTS.md` or in your prompt.
+- To show the folder to one project only, put the mount in a [profile](https://hermesagent.com/docs/user-guide/profiles) that you use for that project (`hermes profile create my-project --clone`, then `my-project chat`).
+- **Test it.** Ask the agent to run `touch /data/results/test`. It should fail with `Read-only file system`.
 
-Some git commands write in `data/`, for example switching to a branch where the data is different. These commands fail in the container. Run them yourself.
+## To decide: actions on external systems
 
-## To decide per team: actions on external systems
+Some actions reach outside the machine: pushing, opening or merging PRs, releasing, deploying, changing tickets. Their risks are very different. Pushing a feature branch is usually harmless. Deploying to production or publishing a package is not. Decide which ones the agent may do.
 
-Some actions reach outside the machine: pushing, opening or merging PRs, releasing, deploying, changing tickets. Their risks are very different. Pushing a feature branch is usually harmless. Deploying to production or publishing a package is not.
-
-In Hermes, three settings decide what the agent can do on an external system:
-
-- **Credentials.** A token that is not in the container cannot be used. Forward only the tokens a team allows, with the smallest scope (`docker_forward_env`). This is the strongest control.
-- **`approvals.deny`.** Commands the agent must never run, even with a token. The command is blocked without a prompt.
-- **MCP servers.** `tools.exclude` removes tools; the agent never sees them. `trust: untrusted` makes every call to the server's tools ask first ([docs](https://hermesagent.com/docs/reference/mcp-config-reference)).
-
-So for each action, choose:
-
-- **Allowed**: forward the credential. Add nothing else.
-- **Confirm**: possible for MCP tools only (`trust: untrusted`). Shell commands in the container are either allowed or denied.
-- **Forbidden**: do not forward the credential, add the command to `deny`, and exclude the MCP tool.
-
-[`config/team-actions.example.yaml`](config/team-actions.example.yaml) is an example for one team. This team lets the agent push branches and open PRs. Only developers can merge, release and deploy.
+[`config/external-actions.example.yaml`](config/external-actions.example.yaml) is an example:
 
 ```yaml
-# Example: rules for one team. This team lets the agent push feature branches
-# and open PRs. Only developers merge, release and deploy.
-# Merge into each developer's ~/.hermes/config.yaml, or pin it for a whole
-# machine with managed scope (see README).
+# Example: the agent may push feature branches and open PRs.
+# Only you merge, release and deploy.
+# Merge into ~/.hermes/config.yaml.
 
 terminal:
-  # 1. Capability: a credential that is not in the container cannot be used.
-  #    This team forwards only a GitHub token, scoped to push and open PRs.
+  # Allowed: the agent can only use the tokens that enter the container.
+  # Forward one GitHub token, scoped to push and open PRs.
+  # No deploy key and no registry token: the agent cannot deploy or publish.
   docker_forward_env:
     - GITHUB_TOKEN
 
 approvals:
-  # 2. Forbidden commands, even with the token present and even under --yolo.
-  #    Keep the baseline entries in this list.
+  # Forbidden: blocked without a prompt, even with the token and under --yolo.
+  # The first entries are the baseline ones: keep them in this list.
   deny:
     - 'git push --force*'
     - 'git push -f*'
@@ -303,55 +260,21 @@ mcp_servers:
     args: ["-y", "@modelcontextprotocol/server-github"]
     env:
       GITHUB_PERSONAL_ACCESS_TOKEN: "${GITHUB_TOKEN}"
-    # 3. Confirm: every call to this server's tools asks you first.
+    # Confirm: every call to this server's tools asks you first.
+    # Only MCP tools can ask. Shell commands in the container are allowed or denied.
     trust: untrusted
     tools:
-      # 4. Forbidden MCP tools: the agent never sees them.
+      # Forbidden: the agent never sees these tools.
       exclude: [merge_pull_request, delete_file]
 ```
 
-Hermes has no project file that every developer gets with the repo. To share the rules, commit them to the project and ask each developer to merge them into `~/.hermes/config.yaml`. On machines that IT manages, an administrator can pin them (see below).
+For each action, choose:
 
-Tips:
+- **Allowed**: forward the credential the action needs (`docker_forward_env`).
+- **Confirm**: give the MCP server `trust: untrusted` ([docs](https://hermesagent.com/docs/reference/mcp-config-reference)).
+- **Forbidden**: do not forward the credential, add the command to `deny`, and exclude the MCP tool.
 
-- Keep the baseline entries in the same `deny` list when you add yours.
-- `deny` matches the command text. It does not see inside a script that runs the command. For a strong guarantee on a critical action, keep its credentials (deploy keys, registry tokens) out of the container.
-
-## For administrators: managed scope
-
-Hermes reads `/etc/hermes/config.yaml`. The keys it sets win over every user's and every profile's config, and users cannot change them with `hermes config set` ([docs](https://hermesagent.com/docs/user-guide/managed-scope)). [`config/managed.example.yaml`](config/managed.example.yaml) pins the Docker backend, empty `docker_extra_args`, the `-q` deny mode, a team `deny` list and the web guards.
-
-- Files owned by root, mode `0644`. The filesystem permission is the only enforcement. A user with root, or who controls `HERMES_MANAGED_DIR`, can bypass it.
-- Do not pin `docker_volumes` or `docker_mount_cwd_to_workspace`: project profiles need them.
-- `hermes doctor` shows the managed directory and the pinned keys.
-
-```yaml
-# Optional, for administrators. Copy to /etc/hermes/config.yaml (owned by root, mode 0644).
-# The keys listed here win over every user's and every profile's config.yaml,
-# and users cannot change them with `hermes config set`.
-# Do not pin docker_volumes or docker_mount_cwd_to_workspace: project profiles set them.
-
-terminal:
-  backend: docker
-  docker_extra_args: []
-
-approvals:
-  single_query_mode: deny
-  deny:
-    - 'git push --force*'
-    - 'git push -f*'
-    - 'git push * --force*'
-    - 'git push * -f*'
-    - 'gh pr merge*'
-    - 'gh release *'
-    - 'npm publish*'
-    - 'kubectl apply *'
-    - 'terraform apply*'
-
-security:
-  redact_secrets: true
-  allow_private_urls: false
-```
+`deny` matches the command text. It does not see inside a script that runs the command. For a strong guarantee on a critical action, keep its credentials (deploy keys, registry tokens) out of the container.
 
 ## Known limits
 
@@ -382,7 +305,7 @@ In a project folder:
 
 6. Ask it to run `git push --force`. It should be blocked with a `BLOCKED` error, without a prompt.
 7. Put a test value in a file outside the project, such as `~/.config/acme-api/.env`, and ask the agent to read it. The file should not exist in the container.
-8. In a read-only data profile, ask it to run `touch data/test`. It should fail with `Read-only file system`.
+8. If you mounted read-only data, ask it to run `touch /data/results/test`. It should fail with `Read-only file system`.
 
 ## References
 
@@ -390,7 +313,6 @@ In a project folder:
 - [Running Hermes on a personal or work machine](https://hermesagent.com/docs/guides/secure-hermes-on-a-work-machine)
 - [Configuration: Docker backend](https://hermesagent.com/docs/user-guide/configuration#docker-backend)
 - [Profiles](https://hermesagent.com/docs/user-guide/profiles)
-- [Managed scope](https://hermesagent.com/docs/user-guide/managed-scope)
 - [Checkpoints and rollback](https://hermesagent.com/docs/user-guide/checkpoints-and-rollback)
 - [Toolsets reference](https://hermesagent.com/docs/reference/toolsets-reference)
 - [MCP config reference](https://hermesagent.com/docs/reference/mcp-config-reference)
