@@ -1,0 +1,51 @@
+# Baseline for every developer and every project.
+# Merge these keys into ~/.hermes/config.yaml (`hermes config edit`).
+# If a section already exists in your file, merge the keys into it:
+# a second `terminal:` or `approvals:` key silently replaces the first one.
+
+terminal:
+  # Run terminal, file and execute_code tools inside a hardened Docker container
+  # instead of on your machine.
+  backend: docker
+  # Mount only the directory you start Hermes from, at /workspace.
+  # Hermes refuses to mount your home folder or a Hermes home.
+  docker_mount_cwd_to_workspace: true
+  # No other host folders. Add a folder only in a project profile.
+  docker_volumes: []
+  # No host environment variables inside the container.
+  docker_forward_env: []
+  env_passthrough: []
+  # Extra `docker run` flags can undo the container hardening. Keep this empty.
+  docker_extra_args: []
+  # The container can reach the network (package installs, tests).
+  # Set to false (--network=none) to stop code in the container from sending data out.
+  docker_network: true
+
+approvals:
+  # Inside the Docker container, Hermes skips dangerous-command prompts.
+  # Only the hardline blocklist and the `deny` list below still apply.
+  # `manual` matters if a profile ever runs commands on a host (local or ssh backend).
+  mode: manual
+  timeout: 300              # An unanswered prompt is denied.
+  single_query_mode: deny   # `hermes chat -q`: nobody is there to approve, so block.
+  # Blocked even under --yolo. These commands destroy uncommitted work or
+  # rewrite shared history. Run them yourself when you need them.
+  deny:
+    - 'git push --force*'
+    - 'git push -f*'
+    - 'git push * --force*'
+    - 'git push * -f*'
+    - 'git reset --hard*'
+    - 'git clean -*f*'
+    - 'git checkout -- *'
+    - 'git branch -D *'
+
+security:
+  redact_secrets: true      # Default. Stated here so nobody turns it off by accident.
+  allow_private_urls: false # Default. Web tools cannot reach your LAN or localhost.
+
+memory:
+  # Memory is shared by every project that uses this profile, and it goes into
+  # every future prompt. Review each save so that data from one project does not
+  # follow you into the others.
+  write_approval: true

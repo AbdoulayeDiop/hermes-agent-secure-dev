@@ -1,0 +1,25 @@
+# Optional, for administrators. Copy to /etc/hermes/config.yaml (owned by root, mode 0644).
+# The keys listed here win over every user's and every profile's config.yaml,
+# and users cannot change them with `hermes config set`.
+# Do not pin docker_volumes or docker_mount_cwd_to_workspace: project profiles set them.
+
+terminal:
+  backend: docker
+  docker_extra_args: []
+
+approvals:
+  single_query_mode: deny
+  deny:
+    - 'git push --force*'
+    - 'git push -f*'
+    - 'git push * --force*'
+    - 'git push * -f*'
+    - 'gh pr merge*'
+    - 'gh release *'
+    - 'npm publish*'
+    - 'kubectl apply *'
+    - 'terraform apply*'
+
+security:
+  redact_secrets: true
+  allow_private_urls: false
