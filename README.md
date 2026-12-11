@@ -185,31 +185,36 @@ Or point the app at the file.
 **Some tools read `.env` from the project root automatically** (dotenv defaults, Vite, Next.js, Docker Compose…). They now find nothing there. Most of them use a variable that is already set in the environment first. So loading the secrets in your terminal works. Check this for your stack.
 
 ## Read-only data
-
+ 
 Use this for data that is not sensitive, that the agent must read, but must not change or delete. Experiment results are an example.
-
-Keep the data outside the project. Then merge [`config/read-only-data.yaml`](config/read-only-data.yaml) into your `config.yaml`, with your own path ([docs](https://hermesagent.com/docs/user-guide/configuration#docker-volume-mounts)):
-
+ 
+Mount the data folder read-only, in a [profile](https://hermesagent.com/docs/user-guide/profiles) that you use only for the projects that need it. The folder can be inside or outside the project: it is the same kind of mount.
+ 
+1. Create the profile: `hermes profile create my-project --clone`.
+2. Merge [`config/read-only-data.yaml`](config/read-only-data.yaml) into the profile `config.yaml` (`hermes -p my-project config edit` or `my-project config edit`), with your own paths ([docs](https://hermesagent.com/docs/user-guide/configuration#docker-volume-mounts)):
+ 
 ```yaml
-# Read-only data. Merge into ~/.hermes/config.yaml, with your path.
-# Keep the data outside the project, and mount it read-only under /data.
-# Every project that uses this config sees the folder.
-
+# Read-only data. Merge into the config.yaml of a profile that you use
+# for the projects that need this data (see README).
+ 
 terminal:
   docker_volumes:
     # host folder : folder in the container : read-only.
     # `ro` is enforced by the kernel: no tool, script or `rm` in the
     # container can change or delete these files.
+ 
+    # Data outside the project:
     - "/home/me/data/results:/data/results:ro"
+ 
+    # Data inside the project: the mount should be under the same folder
+    # the project is mounted in (/workspace).
+    # - "/home/me/code/my-project/data:/workspace/data:ro"
 ```
-
-- The agent finds the data at `/data/results`. Tell it so in the project's `AGENTS.md` or in your prompt.
-- To show the folder to one project only, put the mount in a [profile](https://hermesagent.com/docs/user-guide/profiles) that you use for that project:
-  - run `hermes profile create my-project --clone` to create the profile from the default config
-  - merge the config into the profile config `~/.hermes/my-project/config.yaml` (run `my-project config edit` or `hermes -p my-project config edit` to open the file)
-  - run `hermes -p my-project`.
-- **Test it.** Ask the agent to run `touch /data/results/test`. It should fail with `Read-only file system`.
-
+ 
+3. Work on the project with this profile: `my-project chat`.
+ 
+- The agent finds data from outside the project at `/data/results`. Tell it so in the project's `AGENTS.md` or in your prompt.
+- **Test it.** Ask the agent to run `touch /data/results/test` (or `touch data/test` for data inside the project). It should fail with `Read-only file system`.
 ## To decide: actions on external systems
 
 Some actions reach outside your machine: pushing, opening or merging PRs, releasing, deploying, changing tickets. Their risks are very different. Pushing a feature branch is usually harmless. Deploying to production or publishing a package is not. Decide which of them the agent may do.
