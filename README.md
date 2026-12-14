@@ -12,7 +12,8 @@ The goal: Hermes can work on code alone, and stay safe. Often nobody checks each
 
 The core idea: **run every command in a Docker container that sees only the working directory.** For the agent, nothing else exists: not your home folder, not your other projects, not your credentials.
 
-> Community guide, not affiliated with Nous Research.
+> Community guide, not affiliated with Nous Research. Written with AI assistance (see [AI disclosure](#ai-disclosure)).
+>
 > Written from the [Hermes Agent documentation](https://hermesagent.com/docs) (December 11, 2026).
 
 ## Contents
@@ -315,3 +316,7 @@ In a project folder:
 - [Toolsets reference](https://hermesagent.com/docs/reference/toolsets-reference)
 - [MCP config reference](https://hermesagent.com/docs/reference/mcp-config-reference)
 - [Egress proxy](https://hermesagent.com/docs/user-guide/egress/iron-proxy)
+
+## AI disclosure
+
+In creating this guide, I collaborated with Claude (Anthropic) to assist with research in the official documentation, drafting and editing the text, writing and checking the configuration examples, and creating the diagram. I affirm that all AI-generated and co-created content underwent thorough review and evaluation. The final output accurately reflects my understanding, expertise, and intended meaning. While AI assistance was instrumental in the process, I maintain full responsibility for the content, its accuracy, and its presentation. This disclosure is made in the spirit of transparency and to acknowledge the role of AI in the creation process.
